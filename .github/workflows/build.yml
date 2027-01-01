@@ -1,0 +1,22 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone https://github.com/Dear-Modding-FO4/CommonLibF4 lib/commonlibf4
+          git -C lib/commonlibf4 checkout 809fba9a0e0f142528193ecbd68e25dae93cbe7d
+          git -C lib/commonlibf4 submodule update --init --recursive
+      - uses: xmake-io/github-action-setup-xmake@v1
+      - run: xmake f -y -m releasedbg
+      - run: xmake build -y
+      - run: |
+          New-Item -ItemType Directory -Force out/F4SE/Plugins
+          Copy-Item (Get-ChildItem build -Recurse -Filter MWMovement.dll | Select-Object -First 1).FullName out/F4SE/Plugins
+          Copy-Item MWMovement.ini out/F4SE/Plugins
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MWMovement-vortex
+          path: out

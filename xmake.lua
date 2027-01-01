@@ -1,0 +1,11 @@
+includes("lib/commonlibf4")
+set_project("MWMovement")
+set_version("0.1.0")
+set_languages("c++23")
+add_rules("mode.releasedbg")
+
+target("MWMovement")
+    add_rules("commonlibf4.plugin", { name = "MWMovement", author = "me" })
+    add_files("src/*.cpp")
+    add_includedirs("src")
+    add_syslinks("user32")
