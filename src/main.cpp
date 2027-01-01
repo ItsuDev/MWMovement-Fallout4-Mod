@@ -1,5 +1,6 @@
 #include <F4SE/F4SE.h>
 #include <RE/Fallout.h>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
@@ -38,6 +39,20 @@ namespace
         }
     }
 
+    float applied = 0.f;  // SpeedMult points this mod has added
+
+    void setBoost(RE::PlayerCharacter* player, float want)
+    {
+        if (want == applied) return;
+        const auto av = RE::ActorValue::GetSingleton();
+        const auto mod = RE::ACTOR_VALUE_MODIFIER::kTemporary;
+        player->ModActorValue(mod, *av->speedMult, want - applied);
+        // Nudge carry weight so the game recalculates movement speed right away.
+        player->ModActorValue(mod, *av->carryWeight, 0.1f);
+        player->ModActorValue(mod, *av->carryWeight, -0.1f);
+        applied = want;
+    }
+
     void tick()
     {
         using clock = std::chrono::steady_clock;
@@ -66,16 +81,17 @@ namespace
         bool ground = cc->context.m_currentState == RE::hknpCharacterState::hknpCharacterStateType::kOnGround;
         if (jumpHit && move.wasGround) ground = true;
 
+        // The game resets velocity every frame, so change its SpeedMult stat instead.
+        const float base = std::clamp(speed / (1.f + applied / 100.f), 300.f, move.c.sprintSpeed);
         const Input in{ down(keySprint) && speed > move.c.sprintSpeed * 0.7f, crouchHit, jumpHit, ground };
-        const float out = move.update(in, speed, dt);
+        const float out = move.update(in, base, dt);
 
-        if (speed > 1.f && (move.sliding || out > speed * 1.01f)) {
-            const float k = out / speed;
-            vel.x *= k;
-            vel.y *= k;
-            cc->SetLinearVelocityImpl(vel);
-            REX::INFO("slide={} ground={} speed {} -> {}", move.sliding, ground, speed, out);
-        }
+        float want = 0.f;
+        if (move.sliding || out > move.c.sprintSpeed * 1.01f)
+            want = (std::clamp(out / base, 1.f, 2.2f) - 1.f) * 100.f;
+        setBoost(player, std::round(want / 5.f) * 5.f);
+        if (want > 0.f)
+            REX::INFO("slide={} speed={} base={} boost={}", move.sliding, speed, base, applied);
     }
 }
 
